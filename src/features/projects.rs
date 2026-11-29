@@ -133,6 +133,15 @@ impl Cache {
     }
 }
 
+/// Drops projects whose path is gone: a workspace that was deleted, moved, or is on a
+/// volume that is not mounted must not be offered in the panel.
+///
+/// Called where the list is (re)built — loading VS Code history, restoring the
+/// snapshot — and never on the keystroke path, so presentation stays allocation free.
+pub fn retain_available(projects: &mut Vec<Project>) {
+    projects.retain(|project| project.validate_path().is_ok());
+}
+
 pub fn matching(projects: &[Project], query: &str) -> Vec<Project> {
     let terms: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
     projects
@@ -200,6 +209,7 @@ fn load(sources: &Sources) -> (Vec<Project>, Option<String>) {
             .into(),
         ),
     }
+    retain_available(&mut projects);
     (projects, errors.first().cloned())
 }
 

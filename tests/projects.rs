@@ -7,19 +7,26 @@ use winlane::features::projects::{
     Cache, Kind, MAX_PROJECTS, MAX_RESULTS, Project, Sources, matching, snapshot,
 };
 
-fn many_projects() -> Vec<Project> {
+/// A project list whose paths really exist: the cache and the snapshot drop
+/// entries whose path is gone, so a fixture on invented paths would load empty.
+fn many_projects_in(base: &Path) -> Vec<Project> {
     (0..MAX_PROJECTS)
-        .map(|index| Project {
-            path: PathBuf::from(format!("/example/project-{index:04}")),
-            name: format!("Project {index:04}"),
-            kind: Kind::Folder,
+        .map(|index| {
+            let path = base.join(format!("project-{index:04}"));
+            fs::create_dir_all(&path).unwrap();
+            Project {
+                path,
+                name: format!("Project {index:04}"),
+                kind: Kind::Folder,
+            }
         })
         .collect()
 }
 
 #[test]
 fn visible_results_are_bounded_but_search_includes_the_entire_history() {
-    let projects = many_projects();
+    let directory = tempfile::tempdir().unwrap();
+    let projects = many_projects_in(directory.path());
     assert_eq!(matching(&projects, ""), projects[..MAX_RESULTS]);
     assert_eq!(matching(&projects, "project"), projects[..MAX_RESULTS]);
     assert_eq!(matching(&projects, "0499"), vec![projects[499].clone()]);
@@ -29,9 +36,16 @@ fn visible_results_are_bounded_but_search_includes_the_entire_history() {
 fn project_snapshot_survives_restart_and_preserves_only_25_recent_projects() {
     let directory = tempfile::tempdir().unwrap();
     let path = snapshot::path(directory.path());
-    let mut projects = many_projects();
-    projects[1].kind = Kind::Workspace;
-    projects[1].name = "Workspace 世界".into();
+    let projects_dir = directory.path().join("projects");
+    fs::create_dir_all(&projects_dir).unwrap();
+    let mut projects = many_projects_in(&projects_dir);
+    let workspace_path = projects_dir.join("Workspace 世界.code-workspace");
+    fs::write(&workspace_path, "{}").unwrap();
+    projects[1] = Project {
+        path: workspace_path,
+        name: "Workspace 世界".into(),
+        kind: Kind::Workspace,
+    };
     projects.insert(2, projects[0].clone());
     let expected: Vec<_> = std::iter::once(projects[0].clone())
         .chain(std::iter::once(projects[1].clone()))
@@ -76,17 +90,21 @@ fn malformed_or_oversized_project_snapshots_do_not_prevent_a_fresh_load() {
         fs::write(&path, invalid).unwrap();
         assert!(snapshot::load(&path).is_err());
     }
+    let valid = directory.path().join("valid");
+    fs::create_dir_all(&valid).unwrap();
     fs::write(
         &path,
         json!({"version":1,"projects":[
             {"path":"relative","name":"Bad","kind":"Folder"},
-            {"path":"/example/valid","name":"Valid","kind":"Folder"}
+            {"path":valid,"name":"Valid","kind":"Folder"}
         ]})
         .to_string(),
     )
     .unwrap();
     assert_eq!(snapshot::load(&path).unwrap().len(), 1);
-    snapshot::save(&path, &many_projects()).unwrap();
+    let projects_dir = directory.path().join("projects");
+    fs::create_dir_all(&projects_dir).unwrap();
+    snapshot::save(&path, &many_projects_in(&projects_dir)).unwrap();
     assert_eq!(snapshot::load(&path).unwrap().len(), MAX_RESULTS);
 }
 
@@ -354,8 +372,14 @@ fn history_is_bounded_and_non_projects_are_excluded() {
     let fixture = Fixture::new();
     let sources = fixture.sources();
     let db = database(&sources.databases[0]);
+    let base = fixture.0.join("history");
+    fs::create_dir_all(&base).unwrap();
     let entries: Vec<_> = (0..MAX_PROJECTS + 10)
-        .map(|i| json!({"folderUri":format!("file:///example/project-{i}")}))
+        .map(|i| {
+            let path = base.join(format!("project-{i}"));
+            fs::create_dir_all(&path).unwrap();
+            json!({"folderUri":uri(&path)})
+        })
         .collect();
     save(&db, "recently.opened", json!(entries));
     let mut cache = Cache::default();
@@ -366,4 +390,51 @@ fn history_is_bounded_and_non_projects_are_excluded() {
         cache.projects.last().unwrap().name,
         format!("project-{}", MAX_PROJECTS - 1)
     );
+}
+
+#[test]
+fn projects_whose_path_is_gone_are_not_listed() {
+    let fixture = Fixture::new();
+    let sources = fixture.sources();
+    let kept = fixture.folder("Kept");
+    let gone = fixture.folder("Gone");
+    let db = database(&sources.databases[0]);
+    save(
+        &db,
+        "recently.opened",
+        json!([{"folderUri":uri(&gone)}, {"folderUri":uri(&kept)}]),
+    );
+    drop(db);
+    fs::remove_dir(&gone).unwrap();
+    let mut cache = Cache::default();
+    assert!(cache.refresh(&sources, false));
+    assert_eq!(
+        cache
+            .projects
+            .iter()
+            .map(|p| p.path.clone())
+            .collect::<Vec<_>>(),
+        [kept],
+        "deleted workspaces should not reach the panel"
+    );
+}
+
+#[test]
+fn project_snapshot_drops_projects_that_are_gone() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = snapshot::path(directory.path());
+    let kept_path = directory.path().join("kept");
+    fs::create_dir(&kept_path).unwrap();
+    let kept = Project {
+        path: kept_path,
+        name: "Kept".into(),
+        kind: Kind::Folder,
+    };
+    let gone = Project {
+        path: directory.path().join("gone"),
+        name: "Gone".into(),
+        kind: Kind::Folder,
+    };
+    snapshot::save(&path, &[gone, kept.clone()]).unwrap();
+    assert_eq!(snapshot::load(&path).unwrap(), vec![kept]);
 }

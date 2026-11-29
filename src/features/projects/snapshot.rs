@@ -29,7 +29,9 @@ pub fn load(path: &Path) -> io::Result<Vec<Project>> {
     if snapshot.version != 1 {
         return Err(io::Error::other("Unsupported project snapshot version"));
     }
-    Ok(recent(&snapshot.projects))
+    let mut projects = recent(&snapshot.projects);
+    super::retain_available(&mut projects);
+    Ok(projects)
 }
 
 pub fn save(path: &Path, projects: &[Project]) -> io::Result<()> {
