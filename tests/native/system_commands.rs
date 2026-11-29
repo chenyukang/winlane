@@ -150,6 +150,24 @@ pub fn verify_prepared_commands(mtm: MainThreadMarker) {
     assert!(PreparedCommand::prepare(CommandId::Clipboard, None, mtm).is_err());
     assert!(PreparedCommand::prepare(CommandId::Quicklinks, None, mtm).is_err());
     assert!(PreparedCommand::prepare(CommandId::Projects, None, mtm).is_err());
+
+    // The Fn row switch writes to a real keyboard, so only preparation is
+    // exercised: it opens the device and reads its feature table. A machine
+    // without a capable Logitech keyboard legitimately reports an error instead.
+    match PreparedCommand::prepare(CommandId::FnLock, None, mtm) {
+        Ok(mut prepared) => {
+            let Operation::FnRow(target) = &mut prepared.operation else {
+                panic!("fn-lock must prepare the keyboard row operation");
+            };
+            // Read only: the test never flips a real keyboard's mode.
+            match target.row() {
+                Ok(row) => println!("fn-lock reads the current row: {row:?}"),
+                Err(error) => println!("fn-lock row read skipped: {error}"),
+            }
+        }
+        Err(error) => println!("fn-lock preparation skipped: {error}"),
+    }
+
     for command in [CommandId::Sleep, CommandId::MissionControl] {
         assert!(check_status(command, 0).is_ok());
         let error = check_status(command, -1).unwrap_err();

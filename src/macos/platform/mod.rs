@@ -4,6 +4,7 @@ pub(crate) mod bluetooth;
 pub(crate) mod catalog_watcher;
 pub(crate) mod clipboard;
 pub(crate) mod files;
+pub(crate) mod fn_lock;
 pub(crate) mod focus_observer;
 pub(crate) mod git_branch;
 pub(crate) mod input_source;

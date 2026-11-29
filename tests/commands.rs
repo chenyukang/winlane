@@ -234,8 +234,25 @@ fn volume_commands_match_their_keywords() {
         (CommandId::VolumeUp, "\"volume-up\""),
         (CommandId::VolumeDown, "\"volume-down\""),
         (CommandId::VolumeMute, "\"volume-mute\""),
+        (CommandId::FnLock, "\"fn-lock\""),
     ] {
         assert_eq!(serde_json::to_string(&command).unwrap(), name);
+    }
+}
+
+#[test]
+fn fn_lock_command_matches_its_keywords() {
+    for query in [
+        "fn-lock",
+        "fn lock",
+        "FN LOCK",
+        "media keys",
+        "function keys",
+        "多媒体键",
+        "功能键",
+        "键盘模式",
+    ] {
+        assert_eq!(matching_commands(query), [CommandId::FnLock], "{query}");
     }
 }
 

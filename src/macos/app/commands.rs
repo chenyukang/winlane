@@ -119,8 +119,10 @@ impl Delegate {
                     self.cancel_routing();
                     self.end_session();
                 }
-                if let Err(error) = prepared.execute() {
-                    self.selection_failed(&error);
+                match prepared.execute() {
+                    Ok(Some(notice)) => self.report_switch_error(&notice),
+                    Ok(None) => {}
+                    Err(error) => self.selection_failed(&error),
                 }
             }
             Err(error) => self.selection_failed(&error),

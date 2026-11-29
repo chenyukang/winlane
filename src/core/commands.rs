@@ -30,6 +30,7 @@ pub enum CommandId {
     VolumeMute,
     ToggleMusic,
     BlockMusic,
+    FnLock,
 }
 
 pub struct Command {
@@ -290,6 +291,21 @@ pub const COMMANDS: &[Command] = &[
         title_zh: "静音 / 取消静音",
         symbol: "speaker.slash",
         keywords: &["mute", "unmute", "silence", "静音", "取消静音"],
+    },
+    Command {
+        id: CommandId::FnLock,
+        name: "fn-lock",
+        title_en: "Switch keyboard top row",
+        title_zh: "切换键盘顶部功能键行",
+        symbol: "keyboard",
+        keywords: &[
+            "fn lock",
+            "media keys",
+            "function keys",
+            "键盘模式",
+            "多媒体键",
+            "功能键",
+        ],
     },
 ];
 

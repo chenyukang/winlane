@@ -31,6 +31,7 @@ You can also bind a memorable **alias** to a command in **Settings → Aliases**
 | `volume-up` | `volume up`, `louder`, `提高音量`, `调高音量` | Turn the system volume up by one step. |
 | `volume-down` | `volume down`, `quieter`, `降低音量`, `调低音量` | Turn the system volume down by one step. |
 | `volume-mute` | `mute`, `unmute`, `silence`, `静音` | Toggle system mute. |
+| `fn-lock` | `fn lock`, `media keys`, `function keys`, `多媒体键`, `功能键` | Switch the keyboard's top row between media keys and F1–F12. |
 
 `show-menu` reveals the macOS menu bar on the display where you selected the command. It sends a mouse-move event to that display's top edge after dismissing the picker. It leaves the pointer there so the bar remains visible until you move away. It does not open a menu, change system preferences, or restart system processes. Accessibility access is required, and macOS controls the reveal animation.
 
@@ -61,6 +62,8 @@ The appearance toggle resolves SkyLight's native [system appearance functions](h
 `toggle-music` posts the keyboard's play/pause key, so it pauses or resumes whichever player macOS treats as current — Music, Spotify, a browser tab, and so on — exactly as pressing that key does. It never launches a player, so it does nothing when nothing is playing.
 
 `volume-up`, `volume-down` and `volume-mute` post the same system-defined media keys the keyboard's own volume keys send, so macOS performs the change and shows its usual volume HUD. Each command is one step and holding its shortcut does not repeat. They affect the current default output device only, never select a device, and the mute command toggles mute without changing the stored volume level. Accessibility access is required to post the events, like other system commands that synthesize input. Because the events are posted instead of coming from a HID device, these commands work even when a third-party keyboard's top row is in function-key mode.
+
+`fn-lock` changes the same mode as pressing **Fn + Esc** on a Logitech keyboard: the top row either sends media keys (volume, brightness) or plain F1–F12. The mode lives in the keyboard's firmware and survives restarts, so a keyboard that was switched by hand can be switched back from Winlane. Winlane reads the current mode over HID++ 2.0, flips it, and reports the mode the keyboard accepted in the panel footer. Logitech keyboards that expose the older single-byte form of the feature are handled the same way; keyboards without it, and other brands, make the command report that nothing was found. Logi Options+ does not need to be installed or running, and the command never remaps individual keys.
 
 The picker closes before a system command executes. These commands do not change power, password, or keyboard-shortcut preferences. They do not run shell scripts or require a persistent helper. `lock-screen` and `mission-control` resolve undocumented macOS functions at runtime, as [Hammerspoon](https://github.com/Hammerspoon/hammerspoon/tree/master/extensions) does. If an interface is missing, Winlane reports an error instead of attempting the action; future macOS changes may require an update. `sleep` uses Apple's [IOPMSleepSystem](https://developer.apple.com/documentation/iokit/1557121-iopmsleepsystem) and reports a system error if the request is rejected. The lock API does not report whether the screen actually locked.
 

@@ -103,6 +103,7 @@ pub(super) fn verify_command_search(mtm: MainThreadMarker) {
         CommandId::BlockMusic,
         CommandId::VolumeDown,
         CommandId::VolumeMute,
+        CommandId::FnLock,
     ] {
         state.query.replace(command.definition().name.into());
         delegate.filter();

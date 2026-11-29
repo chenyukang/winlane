@@ -1,3 +1,4 @@
+use crate::macos::platform::fn_lock;
 use crate::macos::platform::media_keys;
 use core_foundation::base::TCFType;
 use core_foundation::bundle::CFBundle;
@@ -45,6 +46,7 @@ enum Operation {
         key: i32,
         post: media_keys::Post,
     },
+    FnRow(fn_lock::Target),
 }
 
 pub struct PreparedCommand {
@@ -77,6 +79,7 @@ impl PreparedCommand {
                 .into());
             }
             CommandId::VolumeUp => media_key(media_keys::SOUND_UP),
+            CommandId::FnLock => Operation::FnRow(fn_lock::Target::find()?),
             CommandId::VolumeDown => media_key(media_keys::SOUND_DOWN),
             CommandId::VolumeMute => media_key(media_keys::MUTE),
             CommandId::ToggleMusic => media_key(media_keys::PLAY_PAUSE),
@@ -179,9 +182,14 @@ impl PreparedCommand {
         })
     }
 
-    pub fn execute(self) -> Result<(), String> {
-        match self.operation {
-            Operation::Menu(reveal) => reveal.show(),
+    // Executing returns an optional message for the panel footer; only commands
+    // whose result is invisible otherwise need one.
+    pub fn execute(self) -> Result<Option<String>, String> {
+        Ok(match self.operation {
+            Operation::Menu(reveal) => {
+                reveal.show();
+                None
+            }
             Operation::Appearance {
                 _bundle,
                 current,
@@ -190,15 +198,18 @@ impl PreparedCommand {
                 // SAFETY: Both functions were resolved together and their framework stays live.
                 // Read the system state at execution, independent of Winlane's own appearance.
                 unsafe { set(Bool::new(!current().as_bool())) };
+                None
             }
             Operation::Lock { _bundle, lock } => {
                 // SAFETY: The function was resolved from login.framework and the bundle is live.
                 // This API has no result; issuing the request is not proof that the screen locked.
                 unsafe { lock() };
+                None
             }
             Operation::Sleep(connection) => {
                 // SAFETY: prepare opened this connection; its owner closes it on every exit path.
                 check_status(CommandId::Sleep, unsafe { IOPMSleepSystem(connection.0) })?;
+                None
             }
             Operation::Screenshot(mut capture) => {
                 let mut child = capture.spawn().map_err(|error| {
@@ -213,6 +224,7 @@ impl PreparedCommand {
                 std::thread::spawn(move || {
                     let _ = child.wait();
                 });
+                None
             }
             Operation::MissionControl { _bundle, send } => {
                 let message = CFString::new("com.apple.expose.awake");
@@ -220,6 +232,7 @@ impl PreparedCommand {
                 check_status(CommandId::MissionControl, unsafe {
                     send(message.as_concrete_TypeRef(), 0)
                 })?;
+                None
             }
             Operation::Copy(text) => {
                 let pasteboard = NSPasteboard::generalPasteboard();
@@ -227,10 +240,25 @@ impl PreparedCommand {
                 let _ = pasteboard.setString_forType(&NSString::from_str(&text), unsafe {
                     NSPasteboardTypeString
                 });
+                None
             }
-            Operation::MediaKey { key, post } => post(key),
-        }
-        Ok(())
+            Operation::MediaKey { key, post } => {
+                post(key);
+                None
+            }
+            Operation::FnRow(mut target) => {
+                // The row switch lives in the keyboard, so nothing on screen changes
+                // by itself; say which mode it ended up in.
+                let row = target.toggle()?;
+                crate::macos::platform::logging::record(
+                    crate::macos::platform::logging::Level::Info,
+                    "fn-lock",
+                    "toggled",
+                    || format!("media_keys={}", row == fn_lock::Row::MediaKeys),
+                );
+                Some(fn_lock::notice(row))
+            }
+        })
     }
 }
 
