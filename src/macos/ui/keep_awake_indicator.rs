@@ -73,8 +73,7 @@ impl Surface {
 
 impl Drop for Surface {
     fn drop(&mut self) {
-        self.panel.orderOut(None);
-        self.panel.close();
+        self.panel.dismiss();
     }
 }
 
@@ -119,7 +118,7 @@ impl Indicator {
 
     pub(crate) fn show(&self) {
         for surface in &self.surfaces {
-            surface.panel.orderFrontRegardless();
+            surface.panel.show();
         }
     }
 }

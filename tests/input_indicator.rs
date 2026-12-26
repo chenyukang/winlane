@@ -1,6 +1,7 @@
 use winlane::core::{config::Config, displays::Rect};
 use winlane::features::input_indicator::{
-    Color, DisplayTarget, InputSource, Position, Settings, Size, Style,
+    Color, DisplayTarget, InputSource, Position, Settings, Size, Style, TimeSettings,
+    pointer_over_indicator,
 };
 
 #[test]
@@ -283,4 +284,64 @@ fn time_indicator_round_trips_and_places_badges() {
     assert!(frame.x + frame.width <= screen.x + screen.width);
     assert!(frame.y + frame.height <= screen.y + screen.height);
     assert_eq!(frame.height, config.time_indicator.size.badge_height());
+}
+
+#[test]
+fn pointer_hides_only_the_indicator_it_covers_and_tracks_layout_changes() {
+    use winlane::features::keep_awake::IndicatorSettings;
+
+    let screen = Rect {
+        x: -1440.0,
+        y: -200.0,
+        width: 1440.0,
+        height: 900.0,
+    };
+    let clock = TimeSettings::default().frame(screen, screen, 60.0);
+    let coffee = IndicatorSettings::default().frame(screen, screen, 54.0, &[clock]);
+    let center = |r: Rect| (r.x + r.width / 2.0, r.y + r.height / 2.0);
+    let hidden = |p| [clock, coffee].map(|frame| pointer_over_indicator(frame, p));
+    assert_eq!(hidden(center(clock)), [true, false]);
+    assert_eq!(hidden(center(coffee)), [false, true]);
+    assert_eq!(hidden((500.0, 300.0)), [false, false]);
+
+    for style in Style::ALL {
+        let mut settings = Settings {
+            style,
+            position: Position::Top,
+            ..Default::default()
+        };
+        let initial = settings.frame(screen, screen, 64.0);
+        let pointer = center(initial);
+        assert!(pointer_over_indicator(initial, pointer));
+        settings.position = Position::Bottom;
+        assert!(!pointer_over_indicator(
+            settings.frame(screen, screen, 64.0),
+            pointer
+        ));
+    }
+}
+
+#[test]
+fn pointer_at_screen_edges_hides_thin_bars() {
+    let screen = Rect {
+        x: 0.0,
+        y: 0.0,
+        width: 1440.0,
+        height: 900.0,
+    };
+    for (position, edge) in [
+        (Position::Top, (720.0, 900.0)),
+        (Position::Bottom, (720.0, 0.0)),
+        (Position::Left, (0.0, 450.0)),
+        (Position::Right, (1440.0, 450.0)),
+    ] {
+        let bar = Settings {
+            style: Style::Bar,
+            position,
+            ..Default::default()
+        }
+        .frame(screen, screen, 0.0);
+        assert!(pointer_over_indicator(bar, edge));
+        assert!(!pointer_over_indicator(bar, (720.0, 450.0)));
+    }
 }

@@ -112,6 +112,28 @@ pub(crate) fn verify(mtm: MainThreadMarker) {
             assert_eq!(surface.text.stringValue().to_string(), chinese.name);
             assert_eq!(surface.text.isHidden(), style != Style::Badge);
             let frame = surface.panel.frame();
+            let pointer = (
+                frame.origin.x + frame.size.width / 2.0,
+                frame.origin.y + frame.size.height / 2.0,
+            );
+            let frames = indicator.frames();
+            for other in &indicator.surfaces {
+                other.panel.update_hover(pointer);
+            }
+            assert_eq!(surface.panel.alphaValue(), 0.0);
+            assert_eq!(indicator.surfaces[1].panel.alphaValue(), 1.0);
+            assert_eq!(
+                indicator.frames(),
+                frames,
+                "hiding must preserve reserved space"
+            );
+            surface.panel.update_hover(pointer);
+            assert_eq!(surface.panel.alphaValue(), 0.0);
+            surface
+                .panel
+                .update_hover((frame.origin.x - 1.0, pointer.1));
+            assert_eq!(surface.panel.alphaValue(), 1.0);
+            assert!(surface.panel.ignoresMouseEvents());
             if style == Style::Circle {
                 assert_eq!(frame.size.width, f64::from(settings.shape_width));
                 assert_eq!(frame.size.height, frame.size.width);

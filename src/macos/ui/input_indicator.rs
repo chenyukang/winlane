@@ -1,10 +1,16 @@
 use super::controls::{label, rect};
+use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::{MainThreadOnly, define_class, msg_send};
+use objc2::runtime::AnyObject;
+use objc2::{MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::*;
 use objc2_foundation::{MainThreadMarker, NSNumber, NSObjectProtocol, NSRect, NSString, ns_string};
+use std::cell::RefCell;
+use std::ptr::NonNull;
 use winlane::core::displays::Rect;
-use winlane::features::input_indicator::{Color, DisplayTarget, InputSource, Settings, Style};
+use winlane::features::input_indicator::{
+    Color, DisplayTarget, InputSource, Settings, Style, pointer_over_indicator,
+};
 
 define_class!(
     // SAFETY: Display-only panels are owned and updated exclusively on the main thread.
@@ -46,6 +52,108 @@ impl IndicatorPanel {
                 | NSWindowCollectionBehavior::FullScreenAuxiliary,
         );
         panel
+    }
+
+    pub(crate) fn show(&self) {
+        // Refresh before ordering in, including when a new layout moves under a stationary pointer.
+        HOVER.with_borrow_mut(|slot| {
+            let monitor = slot.get_or_insert_with(HoverMonitor::new);
+            if !monitor
+                .panels
+                .iter()
+                .any(|panel| std::ptr::eq(&**panel, self))
+            {
+                monitor.panels.push(self.retain());
+            }
+        });
+        self.update_hover(pointer_location());
+        self.orderFrontRegardless();
+    }
+
+    pub(crate) fn dismiss(&self) {
+        HOVER.with_borrow_mut(|slot| {
+            if let Some(monitor) = slot {
+                monitor.panels.retain(|panel| !std::ptr::eq(&**panel, self));
+                if monitor.panels.is_empty() {
+                    slot.take();
+                }
+            }
+        });
+        self.orderOut(None);
+        self.close();
+    }
+
+    fn update_hover(&self, pointer: (f64, f64)) {
+        let alpha = if pointer_over_indicator(from_rect(self.frame()), pointer) {
+            0.0
+        } else {
+            1.0
+        };
+        if self.alphaValue() != alpha {
+            self.setAlphaValue(alpha);
+        }
+    }
+}
+
+fn pointer_location() -> (f64, f64) {
+    let point = NSEvent::mouseLocation();
+    (point.x, point.y)
+}
+
+// Click-through panels don't receive tracking events. Share one pair of monitors
+// across every display, only while at least one indicator is on screen.
+thread_local! {
+    static HOVER: RefCell<Option<HoverMonitor>> = const { RefCell::new(None) };
+}
+
+struct HoverMonitor {
+    panels: Vec<Retained<IndicatorPanel>>,
+    global: Option<Retained<AnyObject>>,
+    local: Option<Retained<AnyObject>>,
+}
+
+impl HoverMonitor {
+    fn new() -> Self {
+        let mask = NSEventMask::MouseMoved
+            | NSEventMask::LeftMouseDragged
+            | NSEventMask::RightMouseDragged
+            | NSEventMask::OtherMouseDragged;
+        let global = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
+            mask,
+            &RcBlock::new(|_: NonNull<NSEvent>| Self::moved()),
+        );
+        let pass_through = RcBlock::new(|event: NonNull<NSEvent>| {
+            Self::moved();
+            event.as_ptr()
+        });
+        // SAFETY: The local monitor returns the original, still-live event unchanged.
+        let local =
+            unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &pass_through) };
+        Self {
+            panels: Vec::new(),
+            global,
+            local,
+        }
+    }
+
+    fn moved() {
+        HOVER.with_borrow(|monitor| {
+            if let Some(monitor) = monitor {
+                let pointer = pointer_location();
+                for panel in &monitor.panels {
+                    panel.update_hover(pointer);
+                }
+            }
+        });
+    }
+}
+
+impl Drop for HoverMonitor {
+    fn drop(&mut self) {
+        for token in [&self.local, &self.global].into_iter().flatten() {
+            // SAFETY: Each token is returned by AppKit and removed exactly once on the main thread.
+            unsafe { NSEvent::removeMonitor(token) };
+        }
     }
 }
 
@@ -205,8 +313,7 @@ impl Surface {
 
 impl Drop for Surface {
     fn drop(&mut self) {
-        self.panel.orderOut(None);
-        self.panel.close();
+        self.panel.dismiss();
     }
 }
 
@@ -262,7 +369,7 @@ impl Indicator {
 
     pub(crate) fn show(&self) {
         for surface in &self.surfaces {
-            surface.panel.orderFrontRegardless();
+            surface.panel.show();
         }
     }
 }

@@ -3,6 +3,11 @@ use crate::tr;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Include the outer edges so a bar stays hidden when the pointer hits the screen limit.
+pub fn pointer_over_indicator(frame: Rect, (x, y): (f64, f64)) -> bool {
+    x >= frame.x && x <= frame.x + frame.width && y >= frame.y && y <= frame.y + frame.height
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputSource {
     pub id: String,
