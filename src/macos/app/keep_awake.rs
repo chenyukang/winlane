@@ -35,7 +35,8 @@ impl Delegate {
             .collect::<Vec<_>>();
         let screens = crate::macos::ui::input_indicator::screens(self.mtm());
         let indicator = indicator.get_or_insert_with(Default::default);
-        indicator.configure(status, &screens, &occupied, self.mtm());
+        let settings = self.ivars().config.borrow().keep_awake_indicator;
+        indicator.configure(status, &settings, &screens, &occupied, self.mtm());
         indicator.show();
         changed
     }

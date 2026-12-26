@@ -480,8 +480,8 @@ impl SettingsWindow {
                 "Make search and switch panels feel right for you."
             ),
             2 => tr!(
-                "配置输入法和时间指示器的外观与位置。",
-                "Choose the appearance and position of the input source and time indicators."
+                "设置时间、防休眠和输入法指示器的显示位置。",
+                "Choose where to show the time, Keep Awake, and input source indicators."
             ),
             3 => tr!(
                 "控制候选窗口、排列顺序和面板响应速度。",

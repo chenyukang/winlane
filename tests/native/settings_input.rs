@@ -40,6 +40,10 @@ pub(crate) fn verify(target: &AnyObject, mtm: MainThreadMarker) {
         &*page.time_color,
         &*page.time_offset_x,
         &*page.time_offset_y,
+        &*page.awake_position,
+        &*page.awake_displays,
+        &*page.awake_offset_x,
+        &*page.awake_offset_y,
     ] {
         assert_eq!(control.action(), Some(sel!(settingsChanged:)));
     }
@@ -188,6 +192,27 @@ pub(crate) fn verify(target: &AnyObject, mtm: MainThreadMarker) {
     settings.sync_saved_config(&disabled_time);
     assert!(!page.time_position.isEnabled());
     assert!(!page.time_color.isEnabled());
+    assert!(page.awake_position.isEnabled());
+    assert!(page.awake_displays.isEnabled());
+    page.awake_position.selectItemAtIndex(7);
+    page.awake_displays.selectItemAtIndex(2);
+    page.awake_offset_x
+        .setStringValue(&NSString::from_str("-21"));
+    page.awake_offset_y
+        .setStringValue(&NSString::from_str("17"));
+    let awake_config = settings.candidate().unwrap();
+    assert_eq!(
+        awake_config.keep_awake_indicator.position,
+        Position::BottomRight
+    );
+    assert_eq!(
+        awake_config.keep_awake_indicator.display_target,
+        DisplayTarget::NonMainDisplay
+    );
+    assert_eq!(awake_config.keep_awake_indicator.offset_x, -21);
+    assert_eq!(awake_config.keep_awake_indicator.offset_y, 17);
+    assert_eq!(awake_config.time_indicator, disabled_time.time_indicator);
+    settings.sync_saved_config(&awake_config);
     page.time_enabled.setState(NSControlStateValueOn);
     page.time_position.selectItemAtIndex(4);
     page.time_size.selectItemAtIndex(0);
@@ -237,6 +262,8 @@ fn verify_shapes(settings: &SettingsWindow) {
         &page.shape_height,
         &page.offset_x,
         &page.offset_y,
+        &page.awake_offset_x,
+        &page.awake_offset_y,
     ] {
         assert!(field.cell().unwrap().sendsActionOnEndEditing());
     }
@@ -271,6 +298,8 @@ fn verify_shapes(settings: &SettingsWindow) {
     for (field, invalid) in [
         (&page.shape_width, "0"),
         (&page.shape_height, "513"),
+        (&page.awake_offset_x, "-10001"),
+        (&page.awake_offset_y, "10001"),
         (&page.offset_x, "-10001"),
         (&page.offset_y, "10001"),
         (&page.offset_y, "2147483648"),

@@ -1,7 +1,9 @@
 use std::time::{Duration, SystemTime};
 use winlane::{
     core::commands::{CommandId, matching_commands},
-    features::keep_awake::{CHOICES, Choice, matching},
+    core::config::Config,
+    features::input_indicator::{DisplayTarget, Position},
+    features::keep_awake::{CHOICES, Choice, IndicatorSettings, matching},
 };
 
 #[test]
@@ -77,7 +79,7 @@ fn indicator_counts_down_and_disappears_at_deadline() {
 #[test]
 fn indicator_placement_avoids_input_indicator_and_respects_safe_area() {
     use winlane::core::displays::Rect;
-    use winlane::features::keep_awake::indicator_frame;
+    let settings = IndicatorSettings::default();
     for safe in [
         Rect {
             x: 0.0,
@@ -98,7 +100,7 @@ fn indicator_placement_avoids_input_indicator_and_respects_safe_area() {
             height: 16.0,
         },
     ] {
-        let frame = indicator_frame(safe, 1000.0, &[]);
+        let frame = settings.frame(safe, safe, 1000.0, &[]);
         assert!(frame.x >= safe.x && frame.y >= safe.y);
         assert!(frame.x + frame.width <= safe.x + safe.width);
         assert!(frame.y + frame.height <= safe.y + safe.height);
@@ -109,16 +111,86 @@ fn indicator_placement_avoids_input_indicator_and_respects_safe_area() {
         width: 1440.0,
         height: 830.0,
     };
-    let original = indicator_frame(safe, 120.0, &[]);
-    let moved = indicator_frame(safe, 120.0, &[original]);
+    let original = settings.frame(safe, safe, 120.0, &[]);
+    let moved = settings.frame(safe, safe, 120.0, &[original]);
     assert!(moved.y + moved.height < original.y);
     assert_eq!(moved.x, original.x);
-    assert_eq!(indicator_frame(safe, 120.0, &[]), original);
+    assert_eq!(settings.frame(safe, safe, 120.0, &[]), original);
     let tall = Rect {
         y: safe.y,
         height: safe.height,
         ..original
     };
-    let left = indicator_frame(safe, 120.0, &[tall]);
+    let left = settings.frame(safe, safe, 120.0, &[tall]);
     assert!(left.x + left.width < tall.x);
+}
+
+#[test]
+fn keep_awake_placement_is_independent_and_persists_in_old_settings() {
+    let mut config =
+        Config::from_json(r#"{"time_indicator":{"enabled":true,"position":"BottomRight"}}"#)
+            .unwrap();
+    let awake = config.keep_awake_indicator;
+    assert_eq!(awake.position, Position::TopRight);
+    assert_eq!(awake.display_target, DisplayTarget::AllDisplays);
+    assert_eq!((awake.offset_x, awake.offset_y), (0, 0));
+    config.keep_awake_indicator = IndicatorSettings {
+        position: Position::Left,
+        display_target: DisplayTarget::NonMainDisplay,
+        offset_x: 72,
+        offset_y: -23,
+    };
+    let loaded = Config::from_json(&config.to_json().unwrap()).unwrap();
+    assert_eq!(loaded.keep_awake_indicator, config.keep_awake_indicator);
+    assert_eq!(loaded.time_indicator.position, Position::BottomRight);
+    config.keep_awake_indicator.offset_x = -10001;
+    assert!(config.to_json().is_err());
+    config.keep_awake_indicator.offset_x = 0;
+    config.keep_awake_indicator.offset_y = 10001;
+    assert!(config.to_json().is_err());
+}
+
+#[test]
+fn keep_awake_anchors_and_offsets_are_local_to_each_display() {
+    use winlane::core::displays::Rect;
+    let screen = Rect {
+        x: -1440.0,
+        y: -200.0,
+        width: 1440.0,
+        height: 900.0,
+    };
+    let safe = Rect {
+        y: -160.0,
+        height: 830.0,
+        ..screen
+    };
+    let mut settings = IndicatorSettings::default();
+    for (position, x, y) in [
+        (Position::Top, -790.0, 638.0),
+        (Position::Bottom, -790.0, -152.0),
+        (Position::Left, -1432.0, 243.0),
+        (Position::Right, -148.0, 243.0),
+        (Position::TopLeft, -1432.0, 638.0),
+        (Position::TopRight, -148.0, 638.0),
+        (Position::BottomRight, -148.0, -152.0),
+        (Position::BottomLeft, -1432.0, -152.0),
+    ] {
+        settings.position = position;
+        let frame = settings.frame(screen, safe, 120.0, &[]);
+        assert_eq!((frame.x, frame.y), (x, y));
+    }
+    let bottom = settings.frame(screen, safe, 120.0, &[]);
+    let above = settings.frame(screen, safe, 120.0, &[bottom]);
+    assert!(above.y > bottom.y + bottom.height);
+    let next = settings.frame(screen, safe, 120.0, &[bottom, above]);
+    assert!(next.y > above.y + above.height);
+    settings.offset_x = 48;
+    settings.offset_y = -20;
+    let shifted = settings.frame(screen, safe, 120.0, &[]);
+    assert_eq!((shifted.x, shifted.y), (bottom.x + 48.0, bottom.y + 20.0));
+    settings.offset_x = 10000;
+    settings.offset_y = 10000;
+    let clamped = settings.frame(screen, safe, 120.0, &[]);
+    assert_eq!(clamped.x + clamped.width, screen.x + screen.width);
+    assert_eq!(clamped.y, screen.y);
 }

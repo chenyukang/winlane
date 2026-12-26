@@ -51,6 +51,37 @@ impl Position {
         Self::BottomLeft,
         Self::BottomRight,
     ];
+
+    pub(super) fn place(
+        self,
+        screen: Rect,
+        area: Rect,
+        margin: f64,
+        (width, height): (f64, f64),
+        (offset_x, offset_y): (i32, i32),
+    ) -> Rect {
+        let dx = (area.width - width).max(0.0);
+        let dy = (area.height - height).max(0.0);
+        let x = match self {
+            Self::Left | Self::TopLeft | Self::BottomLeft => margin.min(dx),
+            Self::Right | Self::TopRight | Self::BottomRight => (dx - margin).max(0.0),
+            _ => dx / 2.0,
+        };
+        let y = match self {
+            Self::Top | Self::TopLeft | Self::TopRight => (dy - margin).max(0.0),
+            Self::Bottom | Self::BottomLeft | Self::BottomRight => margin.min(dy),
+            _ => dy / 2.0,
+        };
+        Rect {
+            x: (area.x + x + f64::from(offset_x))
+                .clamp(screen.x, screen.x + (screen.width - width).max(0.0)),
+            // AppKit's Y axis points up; the settings use positive Y to move down.
+            y: (area.y + y - f64::from(offset_y))
+                .clamp(screen.y, screen.y + (screen.height - height).max(0.0)),
+            width,
+            height,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,6 +226,17 @@ impl Default for Settings {
     }
 }
 
+pub(super) fn validate_offsets(x: i32, y: i32) -> Result<(), String> {
+    if !(-10000..=10000).contains(&x) || !(-10000..=10000).contains(&y) {
+        return Err(tr!(
+            "X、Y 偏移请输入 -10000–10000 pt 的整数。",
+            "Enter whole-number X and Y offsets from -10000 to 10000 pt."
+        )
+        .into());
+    }
+    Ok(())
+}
+
 impl Settings {
     pub fn validate(&self) -> Result<(), String> {
         if !(4..=512).contains(&self.shape_width) || !(4..=512).contains(&self.shape_height) {
@@ -204,14 +246,7 @@ impl Settings {
             )
             .into());
         }
-        if !(-10000..=10000).contains(&self.offset_x) || !(-10000..=10000).contains(&self.offset_y)
-        {
-            return Err(tr!(
-                "X、Y 偏移请输入 -10000–10000 pt 的整数。",
-                "Enter whole-number X and Y offsets from -10000 to 10000 pt."
-            )
-            .into());
-        }
+        validate_offsets(self.offset_x, self.offset_y)?;
         if ![25, 50, 100].contains(&self.bar_length_percent) {
             return Err(tr!(
                 "色条长度请选择 25%、50% 或 100%。",
@@ -277,25 +312,8 @@ impl Settings {
                 self.size.thickness().min(height),
             ),
         };
-        let x = match self.position {
-            Position::Left | Position::TopLeft | Position::BottomLeft => 0.0,
-            Position::Right | Position::TopRight | Position::BottomRight => width - w,
-            _ => (width - w) / 2.0,
-        };
-        let y = match self.position {
-            Position::Top | Position::TopLeft | Position::TopRight => height - h,
-            Position::Bottom | Position::BottomLeft | Position::BottomRight => 0.0,
-            _ => (height - h) / 2.0,
-        };
-        Rect {
-            x: (area.x + margin + x + f64::from(self.offset_x))
-                .clamp(screen.x, screen.x + (screen.width - w).max(0.0)),
-            // AppKit's Y axis points up; the settings use positive Y to move down.
-            y: (area.y + margin + y - f64::from(self.offset_y))
-                .clamp(screen.y, screen.y + (screen.height - h).max(0.0)),
-            width: w,
-            height: h,
-        }
+        self.position
+            .place(screen, area, margin, (w, h), (self.offset_x, self.offset_y))
     }
 }
 
@@ -332,15 +350,7 @@ impl Default for TimeSettings {
 
 impl TimeSettings {
     pub fn validate(&self) -> Result<(), String> {
-        if !(-10000..=10000).contains(&self.offset_x) || !(-10000..=10000).contains(&self.offset_y)
-        {
-            return Err(tr!(
-                "X、Y 偏移请输入 -10000–10000 pt 的整数。",
-                "Enter whole-number X and Y offsets from -10000 to 10000 pt."
-            )
-            .into());
-        }
-        Ok(())
+        validate_offsets(self.offset_x, self.offset_y)
     }
 
     pub fn frame(&self, screen: Rect, safe_area: Rect, text_width: f64) -> Rect {
@@ -350,23 +360,12 @@ impl TimeSettings {
         let outer_height = (area.height - 2.0 * margin).max(1.0);
         let width = (text_width + 24.0).clamp(64.0, 280.0).min(outer_width);
         let height = self.size.badge_height().min(outer_height);
-        let x = match self.position {
-            Position::Left | Position::TopLeft | Position::BottomLeft => 0.0,
-            Position::Right | Position::TopRight | Position::BottomRight => outer_width - width,
-            _ => (outer_width - width) / 2.0,
-        };
-        let y = match self.position {
-            Position::Top | Position::TopLeft | Position::TopRight => outer_height - height,
-            Position::Bottom | Position::BottomLeft | Position::BottomRight => 0.0,
-            _ => (outer_height - height) / 2.0,
-        };
-        Rect {
-            x: (area.x + margin + x + f64::from(self.offset_x))
-                .clamp(screen.x, screen.x + (screen.width - width).max(0.0)),
-            y: (area.y + margin + y - f64::from(self.offset_y))
-                .clamp(screen.y, screen.y + (screen.height - height).max(0.0)),
-            width,
-            height,
-        }
+        self.position.place(
+            screen,
+            area,
+            margin,
+            (width, height),
+            (self.offset_x, self.offset_y),
+        )
     }
 }

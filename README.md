@@ -222,8 +222,9 @@ Winlane has its own rule, set to **English** by default, shared by search, comma
 
 - **Input source** — a bar, name badge, circle, or rounded rectangle, with its color, size, position, and offsets. Hide it for selected sources and choose which displays show it. [Indicator options](docs/input-indicator.md).
 - **Time** — enable **Always show the current time** for a small clock badge, refreshed every second and configurable the same way.
+- **Keep Awake** — choose the displays, position, and X/Y offsets for the coffee badge. It appears only during an active [Keep Awake session](docs/keep-awake.md).
 
-Both follow displays and Spaces, stay visible over full-screen apps, let clicks pass through, and the Keep Awake badge moves out of their way.
+All three indicators follow displays and Spaces, stay visible over full-screen apps, and let clicks pass through. The coffee badge moves aside to avoid the other indicators when space allows.
 
 ### Mouse and trackpad scrolling
 

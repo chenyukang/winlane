@@ -1,4 +1,7 @@
+use super::input_indicator::{DisplayTarget, Position, validate_offsets};
+use crate::core::displays::Rect;
 use crate::{tr, trf};
+use serde::{Deserialize, Serialize};
 use std::time::{Duration, SystemTime};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,20 +126,47 @@ impl IndicatorStatus {
     }
 }
 
-pub fn indicator_frame(
-    safe: crate::core::displays::Rect,
-    text_width: f64,
-    occupied: &[crate::core::displays::Rect],
-) -> crate::core::displays::Rect {
-    use crate::core::displays::Rect;
-    let width = (text_width + 20.0).clamp(100.0, 280.0).min(safe.width);
-    let height = 24.0_f64.min(safe.height);
-    let frame = Rect {
-        x: safe.x + (safe.width - width - 8.0).max(0.0),
-        y: safe.y + (safe.height - height - 8.0).max(0.0),
-        width,
-        height,
-    };
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IndicatorSettings {
+    pub position: Position,
+    pub display_target: DisplayTarget,
+    pub offset_x: i32,
+    pub offset_y: i32,
+}
+
+impl Default for IndicatorSettings {
+    fn default() -> Self {
+        Self {
+            position: Position::TopRight,
+            display_target: DisplayTarget::AllDisplays,
+            offset_x: 0,
+            offset_y: 0,
+        }
+    }
+}
+
+impl IndicatorSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        validate_offsets(self.offset_x, self.offset_y)
+    }
+
+    pub fn frame(&self, screen: Rect, safe: Rect, text_width: f64, occupied: &[Rect]) -> Rect {
+        let width = (text_width + 20.0).clamp(100.0, 280.0).min(safe.width);
+        let height = 24.0_f64.min(safe.height);
+        let frame = self.position.place(
+            screen,
+            safe,
+            8.0,
+            (width, height),
+            (self.offset_x, self.offset_y),
+        );
+        avoid_indicators(frame, safe, occupied)
+    }
+}
+
+fn avoid_indicators(frame: Rect, safe: Rect, occupied: &[Rect]) -> Rect {
+    let Rect { width, height, .. } = frame;
     let overlaps = |candidate: Rect| {
         occupied.iter().any(|other| {
             candidate.x < other.x + other.width
@@ -148,9 +178,15 @@ pub fn indicator_frame(
     if !overlaps(frame) {
         return frame;
     }
-    // Try below, then left of input indicators without leaving the usable screen.
+    // Try the nearest free spot around the other badges on this display.
     occupied
         .iter()
+        .filter(|other| {
+            other.x < safe.x + safe.width
+                && other.x + other.width > safe.x
+                && other.y < safe.y + safe.height
+                && other.y + other.height > safe.y
+        })
         .flat_map(|other| {
             [
                 Rect {
@@ -158,17 +194,29 @@ pub fn indicator_frame(
                     ..frame
                 },
                 Rect {
+                    y: other.y + other.height + 6.0,
+                    ..frame
+                },
+                Rect {
                     x: other.x - width - 6.0,
+                    ..frame
+                },
+                Rect {
+                    x: other.x + other.width + 6.0,
                     ..frame
                 },
             ]
         })
-        .find(|candidate| {
+        .filter(|candidate| {
             candidate.x >= safe.x
                 && candidate.y >= safe.y
                 && candidate.x + width <= safe.x + safe.width
                 && candidate.y + height <= safe.y + safe.height
                 && !overlaps(*candidate)
+        })
+        .min_by(|a, b| {
+            let distance = |r: &Rect| (r.x - frame.x).abs() + (r.y - frame.y).abs();
+            distance(a).total_cmp(&distance(b))
         })
         .unwrap_or(frame)
 }

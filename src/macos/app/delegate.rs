@@ -47,8 +47,8 @@ define_class!(
             self.restore_app_input_history();
             self.build_ui();
             self.configure_app_input_rules();
-            self.update_input_indicator();
             self.update_time_indicator();
+            self.update_input_indicator();
             self.preload_projects();
             self.preload_files();
             self.observe_app_catalog();
@@ -75,8 +75,8 @@ define_class!(
         fn reopen(&self, _: &NSApplication, _: bool) -> bool { self.show(); true }
         #[unsafe(method(applicationDidChangeScreenParameters:))]
         fn screens_changed(&self, _: &NSNotification) {
-            self.update_input_indicator();
             self.update_time_indicator();
+            self.update_input_indicator();
             if !self.ivars().panels.borrow().is_empty() {
                 self.sync_displays();
                 self.render();

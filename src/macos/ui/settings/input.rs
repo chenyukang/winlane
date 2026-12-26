@@ -29,6 +29,10 @@ pub(super) struct InputPage {
     time_reset: Retained<NSButton>,
     time_offset_x: Retained<NSTextField>,
     time_offset_y: Retained<NSTextField>,
+    awake_position: Retained<NSPopUpButton>,
+    awake_displays: Retained<NSPopUpButton>,
+    awake_offset_x: Retained<NSTextField>,
+    awake_offset_y: Retained<NSTextField>,
 }
 
 impl InputPage {
@@ -38,11 +42,26 @@ impl InputPage {
         scroll.setAutohidesScrollers(true);
         scroll.setScrollerStyle(NSScrollerStyle::Overlay);
         scroll.setDrawsBackground(false);
-        let document = NSView::initWithFrame(NSView::alloc(mtm), rect(0.0, 0.0, 740.0, 732.0));
+        let document = NSView::initWithFrame(NSView::alloc(mtm), rect(0.0, 0.0, 740.0, 896.0));
         scroll.setDocumentView(Some(&document));
         host.addSubview(&scroll);
         let host = &*document;
-        let group = settings_group(host, tr!("时间指示器", "Time indicator"), 724.0, 206.0, mtm);
+        let display_titles = [
+            tr!("所有显示器", "All displays"),
+            tr!("主显示器", "Main display"),
+            tr!("非主显示器", "Non-main display"),
+        ];
+        let position_titles = [
+            tr!("顶部居中", "Top center"),
+            tr!("底部居中", "Bottom center"),
+            tr!("左侧居中", "Left center"),
+            tr!("右侧居中", "Right center"),
+            tr!("左上角", "Top left"),
+            tr!("右上角", "Top right"),
+            tr!("左下角", "Bottom left"),
+            tr!("右下角", "Bottom right"),
+        ];
+        let group = settings_group(host, tr!("时间指示器", "Time indicator"), 888.0, 206.0, mtm);
         let time_enabled = checkbox(tr!("持续显示当前时间", "Always show the current time"), mtm);
         time_enabled.setFrame(rect(20.0, 158.0, 700.0, 27.0));
         group.addSubview(&time_enabled);
@@ -50,16 +69,7 @@ impl InputPage {
         let time_position = choice(
             &group,
             tr!("位置", "Position"),
-            &[
-                tr!("顶部居中", "Top center"),
-                tr!("底部居中", "Bottom center"),
-                tr!("左侧居中", "Left center"),
-                tr!("右侧居中", "Right center"),
-                tr!("左上角", "Top left"),
-                tr!("右上角", "Top right"),
-                tr!("左下角", "Bottom left"),
-                tr!("右下角", "Bottom right"),
-            ],
+            &position_titles,
             20.0,
             106.0,
             mtm,
@@ -79,11 +89,7 @@ impl InputPage {
         let time_displays = choice(
             &group,
             tr!("显示器", "Displays"),
-            &[
-                tr!("所有显示器", "All displays"),
-                tr!("主显示器", "Main display"),
-                tr!("非主显示器", "Non-main display"),
-            ],
+            &display_titles,
             20.0,
             61.0,
             mtm,
@@ -104,6 +110,33 @@ impl InputPage {
         group.addSubview(&time_reset);
         let time_offset_x = number(&group, tr!("X 偏移", "X offset"), 20.0, 16.0, mtm);
         let time_offset_y = number(&group, tr!("Y 偏移", "Y offset"), 380.0, 16.0, mtm);
+
+        let group = settings_group(
+            host,
+            tr!("防休眠指示器", "Keep Awake indicator"),
+            626.0,
+            108.0,
+            mtm,
+        );
+        let awake_position = choice(
+            &group,
+            tr!("位置", "Position"),
+            &position_titles,
+            20.0,
+            61.0,
+            mtm,
+        );
+        let awake_displays = choice(
+            &group,
+            tr!("显示器", "Displays"),
+            &display_titles,
+            380.0,
+            61.0,
+            mtm,
+        );
+        let awake_offset_x = number(&group, tr!("X 偏移", "X offset"), 20.0, 16.0, mtm);
+        let awake_offset_y = number(&group, tr!("Y 偏移", "Y offset"), 380.0, 16.0, mtm);
+
         let group = settings_group(
             host,
             tr!("输入法指示器", "Input source indicator"),
@@ -134,16 +167,7 @@ impl InputPage {
         let position = choice(
             &group,
             tr!("位置", "Position"),
-            &[
-                tr!("顶部居中", "Top center"),
-                tr!("底部居中", "Bottom center"),
-                tr!("左侧居中", "Left center"),
-                tr!("右侧居中", "Right center"),
-                tr!("左上角", "Top left"),
-                tr!("右上角", "Top right"),
-                tr!("左下角", "Bottom left"),
-                tr!("右下角", "Bottom right"),
-            ],
+            &position_titles,
             380.0,
             317.0,
             mtm,
@@ -171,11 +195,7 @@ impl InputPage {
         let displays = choice(
             &group,
             tr!("显示器", "Displays"),
-            &[
-                tr!("所有显示器", "All displays"),
-                tr!("主显示器", "Main display"),
-                tr!("非主显示器", "Non-main display"),
-            ],
+            &display_titles,
             20.0,
             227.0,
             mtm,
@@ -252,6 +272,10 @@ impl InputPage {
             &*time_color,
             &*time_offset_x,
             &*time_offset_y,
+            &*awake_position,
+            &*awake_displays,
+            &*awake_offset_x,
+            &*awake_offset_y,
         ] {
             set_action(control, target, sel!(settingsChanged:));
         }
@@ -282,6 +306,10 @@ impl InputPage {
             time_reset,
             time_offset_x,
             time_offset_y,
+            awake_position,
+            awake_displays,
+            awake_offset_x,
+            awake_offset_y,
         }
     }
 
@@ -357,6 +385,24 @@ impl InputPage {
         self.time_offset_y
             .setStringValue(&NSString::from_str(&time.offset_y.to_string()));
         self.time_color.setColor(&native_color(time.color));
+
+        let awake = &config.keep_awake_indicator;
+        self.awake_position.selectItemAtIndex(
+            Position::ALL
+                .iter()
+                .position(|p| *p == awake.position)
+                .unwrap_or(0) as isize,
+        );
+        self.awake_displays.selectItemAtIndex(
+            DisplayTarget::ALL
+                .iter()
+                .position(|d| *d == awake.display_target)
+                .unwrap_or(0) as isize,
+        );
+        self.awake_offset_x
+            .setStringValue(&NSString::from_str(&awake.offset_x.to_string()));
+        self.awake_offset_y
+            .setStringValue(&NSString::from_str(&awake.offset_y.to_string()));
         self.refresh_sources(config);
         self.sync_controls();
     }
@@ -568,6 +614,17 @@ impl InputPage {
                 component(color.blueComponent()),
             );
         }
+        let awake = &mut config.keep_awake_indicator;
+        awake.position = Position::ALL
+            .get(self.awake_position.indexOfSelectedItem() as usize)
+            .copied()
+            .unwrap_or(awake.position);
+        awake.display_target = DisplayTarget::ALL
+            .get(self.awake_displays.indexOfSelectedItem() as usize)
+            .copied()
+            .unwrap_or(awake.display_target);
+        awake.offset_x = read_number(&self.awake_offset_x, -10000, 10000)?;
+        awake.offset_y = read_number(&self.awake_offset_y, -10000, 10000)?;
         Ok(())
     }
 }

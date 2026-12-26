@@ -370,6 +370,7 @@ pub struct Config {
     pub language: Language,
     pub input_indicator: crate::features::input_indicator::Settings,
     pub time_indicator: crate::features::input_indicator::TimeSettings,
+    pub keep_awake_indicator: crate::features::keep_awake::IndicatorSettings,
     pub input_rules: crate::features::input_rules::Settings,
     pub scrolling: crate::features::scrolling::Settings,
     pub files: crate::features::files::Settings,
@@ -405,6 +406,7 @@ impl Default for Config {
             language: Language::System,
             input_indicator: Default::default(),
             time_indicator: Default::default(),
+            keep_awake_indicator: Default::default(),
             input_rules: Default::default(),
             scrolling: Default::default(),
             files: Default::default(),
@@ -437,6 +439,7 @@ impl Config {
         self.files.validate()?;
         self.input_indicator.validate()?;
         self.time_indicator.validate()?;
+        self.keep_awake_indicator.validate()?;
         self.input_rules.validate()?;
         self.scrolling.validate()?;
         self.validate_alias_rules()?;

@@ -1,11 +1,11 @@
 use super::controls::{label, rect};
-use super::input_indicator::{IndicatorPanel, Screen};
+use super::input_indicator::{IndicatorPanel, Screen, display_screens};
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2_app_kit::*;
 use objc2_foundation::{MainThreadMarker, NSString};
 use winlane::core::displays::Rect;
-use winlane::features::keep_awake::{IndicatorStatus, indicator_frame};
+use winlane::features::keep_awake::{IndicatorSettings, IndicatorStatus};
 
 struct Surface {
     id: u32,
@@ -45,12 +45,18 @@ impl Surface {
         }
     }
 
-    fn update(&self, status: IndicatorStatus, screen: &Screen, occupied: &[Rect]) {
+    fn update(
+        &self,
+        status: IndicatorStatus,
+        settings: &IndicatorSettings,
+        screen: &Screen,
+        occupied: &[Rect],
+    ) {
         let label = NSString::from_str(&status.label());
         self.text.setStringValue(&label);
         self.text.sizeToFit();
         let text_size = self.text.frame().size;
-        let frame = indicator_frame(screen.safe_area, text_size.width, occupied);
+        let frame = settings.frame(screen.frame, screen.safe_area, text_size.width, occupied);
         self.panel
             .setFrame_display(rect(frame.x, frame.y, frame.width, frame.height), false);
         self.panel.setTitle(&label);
@@ -82,6 +88,7 @@ impl Indicator {
     pub(crate) fn configure(
         &mut self,
         status: IndicatorStatus,
+        settings: &IndicatorSettings,
         screens: &[Screen],
         occupied: &[Rect],
         mtm: MainThreadMarker,
@@ -89,7 +96,7 @@ impl Indicator {
         self.status = Some(status);
         let mut ids = Vec::new();
         let mut frames = Vec::new();
-        for screen in screens {
+        for screen in display_screens(settings.display_target, screens, mtm) {
             if frames.contains(&screen.frame)
                 || screen.safe_area.width <= 0.0
                 || screen.safe_area.height <= 0.0
@@ -105,7 +112,7 @@ impl Indicator {
                 .iter()
                 .find(|surface| surface.id == screen.id)
                 .unwrap()
-                .update(status, screen, occupied);
+                .update(status, settings, screen, occupied);
         }
         self.surfaces.retain(|surface| ids.contains(&surface.id));
     }
