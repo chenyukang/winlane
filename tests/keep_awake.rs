@@ -194,3 +194,58 @@ fn keep_awake_anchors_and_offsets_are_local_to_each_display() {
     assert_eq!(clamped.x + clamped.width, screen.x + screen.width);
     assert_eq!(clamped.y, screen.y);
 }
+
+#[test]
+fn relaunch_preserves_the_mode_and_only_uses_the_remaining_time() {
+    use winlane::features::keep_awake::Session;
+    let start = SystemTime::UNIX_EPOCH + Duration::from_secs(100_000);
+    for choice in CHOICES {
+        let Some(session) = Session::new(choice, start) else {
+            assert_eq!(choice, Choice::Stop);
+            continue;
+        };
+        let saved = serde_json::to_string(&session).unwrap();
+        let restored: Session = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restored.choice(), choice);
+        assert_eq!(restored.deadline(), choice.deadline(start));
+        if let Some(end) = restored.deadline() {
+            assert_eq!(
+                restored.timeout_seconds(end - Duration::from_secs(75)),
+                Some(75.0)
+            );
+            assert_eq!(
+                restored.timeout_seconds(end - Duration::from_millis(250)),
+                Some(1.0)
+            );
+            assert_eq!(restored.timeout_seconds(end), None);
+            assert_eq!(restored.timeout_seconds(end + Duration::from_secs(1)), None);
+            assert_eq!(
+                restored.timeout_seconds(start - Duration::from_secs(1)),
+                None
+            );
+        } else {
+            assert_eq!(
+                restored.timeout_seconds(start + Duration::from_secs(86400)),
+                Some(0.0)
+            );
+        }
+    }
+}
+
+#[test]
+fn invalid_timers_cannot_become_indefinite_sessions() {
+    use winlane::features::keep_awake::Session;
+    let now = SystemTime::UNIX_EPOCH;
+    for minutes in [0, 31, 90] {
+        let session = Session::new(
+            Choice::Start {
+                minutes: Some(minutes),
+                display: false,
+            },
+            now,
+        )
+        .unwrap();
+        assert_eq!(session.timeout_seconds(now), None);
+    }
+    assert!(serde_json::from_str::<Session>(r#"{"Timed":{"minutes":30,"display":true}}"#).is_err());
+}

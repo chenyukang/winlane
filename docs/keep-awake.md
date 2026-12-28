@@ -8,7 +8,14 @@ In **Settings → Indicator → Keep Awake indicator**, choose all displays, the
 
 The command supports a direct shortcut in **Settings → Shortcuts → Command shortcuts**. Reopening the picker selects the currently active duration and display mode, or **Turn off Keep Awake** if the session is off or expired. Reopening does not restart the timer. Type to filter options; Esc closes the picker without stopping an active session. Backspace on an empty input stays in the command. The back button returns to search.
 
-Winlane uses native macOS power assertions. Timed sessions expire in the system even if Winlane's UI is busy; quitting Winlane releases all its assertions. Sessions are not restored after restarting. This prevents automatic idle sleep, not explicit Sleep commands, closing a laptop lid, or low-battery shutdown. Stopping Winlane's session does not cancel another app's sleep prevention.
+## Resuming after login
+
+Enable **Settings → General → Launch at login** to resume Keep Awake automatically after restarting your Mac. If you launch Winlane manually, it resumes the session when you open it. The display setting is preserved.
+
+- **Until turned off** resumes every time Winlane starts. Select **Turn off Keep Awake** to clear the saved session.
+- **30 minutes** and **60 minutes** keep the original end time. If you start a 30-minute session at 10:00 and log back in at 10:20, you have 10 minutes left. At 10:30 or later, the session stays off.
+
+Winlane releases its macOS power assertions while it is closed. Timed assertions expire even if the interface is busy. Keep Awake prevents automatic idle sleep. You can still put your Mac to sleep manually, and closing the lid or running low on battery can still put it to sleep. Other apps manage their own power assertions.
 
 ## Which apps keep the Mac awake
 

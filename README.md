@@ -185,7 +185,7 @@ Run **`date`** — or **`time`** — to show the current local date and time as 
 | `lock-screen` | Lock your Mac. |
 | `sleep` | Put your Mac to sleep. |
 
-While Keep Awake is active, a coffee badge shows its mode and remaining time. Reopening the command selects the active option without restarting its timer. Closing the picker leaves it running; turning it off, reaching its deadline, or quitting Winlane ends the session. It prevents idle sleep, but does not override closing the lid or manually putting your Mac to sleep.
+While Keep Awake is active, a coffee badge shows its mode and remaining time. Reopening the command selects the active option without restarting its timer. Winlane releases the sleep prevention request on quit and restores the active mode on launch, keeping the original deadline. Enable **Settings → General → Launch at login** to resume automatically after a restart. Choose **Turn off Keep Awake** to clear the saved session. It prevents idle sleep, but does not override closing the lid or manually putting your Mac to sleep.
 
 [More about built-in commands](docs/commands.md).
 

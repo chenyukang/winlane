@@ -74,6 +74,81 @@ impl Choice {
     }
 }
 
+/// A timed session must always have a deadline, even in saved preferences.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Session {
+    Timed {
+        minutes: u32,
+        display: bool,
+        deadline: SystemTime,
+    },
+    UntilOff {
+        display: bool,
+    },
+}
+
+impl Session {
+    pub fn new(choice: Choice, now: SystemTime) -> Option<Self> {
+        match choice {
+            Choice::Start {
+                minutes: Some(minutes),
+                display,
+            } => Some(Self::Timed {
+                minutes,
+                display,
+                deadline: choice.deadline(now)?,
+            }),
+            Choice::Start {
+                minutes: None,
+                display,
+            } => Some(Self::UntilOff { display }),
+            Choice::Stop => None,
+        }
+    }
+
+    pub fn choice(self) -> Choice {
+        match self {
+            Self::Timed {
+                minutes, display, ..
+            } => Choice::Start {
+                minutes: Some(minutes),
+                display,
+            },
+            Self::UntilOff { display } => Choice::Start {
+                minutes: None,
+                display,
+            },
+        }
+    }
+
+    pub fn deadline(self) -> Option<SystemTime> {
+        match self {
+            Self::Timed { deadline, .. } => Some(deadline),
+            Self::UntilOff { .. } => None,
+        }
+    }
+
+    /// IOKit treats zero as indefinite. Never pass an expired timer as zero.
+    pub fn timeout_seconds(self, now: SystemTime) -> Option<f64> {
+        let Self::Timed {
+            minutes, deadline, ..
+        } = self
+        else {
+            return Some(0.0);
+        };
+        let remaining = deadline.duration_since(now).ok()?;
+        if !CHOICES.contains(&self.choice())
+            || remaining.is_zero()
+            || remaining > Duration::from_secs(u64::from(minutes) * 60)
+        {
+            return None;
+        }
+        // macOS truncates fractional seconds. The app still checks the exact deadline.
+        Some(remaining.as_secs_f64().ceil())
+    }
+}
+
 pub fn matching(query: &str) -> Vec<Choice> {
     let terms: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
     CHOICES

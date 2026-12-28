@@ -71,7 +71,7 @@ pub fn verify() {
         })
         .unwrap();
     let id = runtime.active.as_ref().unwrap()._assertions[0].0;
-    let deadline = runtime.active.as_ref().unwrap().deadline.unwrap();
+    let deadline = runtime.active.as_ref().unwrap().session.deadline().unwrap();
     assert_eq!(
         runtime.current_choice(SystemTime::now()),
         Choice::Start {
@@ -98,4 +98,149 @@ pub fn verify() {
     let id = assertion.0;
     drop(assertion);
     assert!(!exists(id));
+}
+
+#[test]
+fn keep_awake_resumes_after_relaunch_until_explicitly_stopped() {
+    let domain = test_domain("relaunch");
+    let launch = || {
+        let mut runtime = KeepAwake::default();
+        runtime.restore(test_store(&domain)).unwrap();
+        runtime
+    };
+    let choice = Choice::Start {
+        minutes: Some(30),
+        display: false,
+    };
+    let mut original = launch();
+    original.apply(choice).unwrap();
+    let id = original.active.as_ref().unwrap()._assertions[0].0;
+    let deadline = original.active.as_ref().unwrap().session.deadline();
+    assert!(test_store(&domain).stringForKey(session_key()).is_some());
+    drop(original);
+    assert!(!exists(id));
+
+    let mut restarted = launch();
+    assert_eq!(restarted.current_choice(SystemTime::now()), choice);
+    assert_eq!(
+        restarted.active.as_ref().unwrap().session.deadline(),
+        deadline
+    );
+    assert!(exists(restarted.active.as_ref().unwrap()._assertions[0].0));
+    restarted.apply(Choice::Stop).unwrap();
+    drop(restarted);
+    assert_eq!(launch().current_choice(SystemTime::now()), Choice::Stop);
+    assert!(test_store(&domain).objectForKey(session_key()).is_none());
+    test_store(&domain).removePersistentDomainForName(&domain);
+}
+
+fn test_domain(name: &str) -> Retained<NSString> {
+    let domain = NSString::from_str(&format!(
+        "com.example.winlane-awake-{name}-{}",
+        std::process::id()
+    ));
+    test_store(&domain).removePersistentDomainForName(&domain);
+    domain
+}
+
+fn test_store(domain: &NSString) -> Retained<NSUserDefaults> {
+    use objc2::AnyThread;
+    NSUserDefaults::initWithSuiteName(NSUserDefaults::alloc(), Some(domain)).unwrap()
+}
+
+#[test]
+fn keep_awake_restores_replacement_display_mode_and_clears_expired_state() {
+    let domain = test_domain("display");
+    let store = test_store(&domain);
+    let mut runtime = KeepAwake::default();
+    runtime.restore(store.clone()).unwrap();
+    let timed = Choice::Start {
+        minutes: Some(60),
+        display: false,
+    };
+    runtime.apply(timed).unwrap();
+    let indefinite = Choice::Start {
+        minutes: None,
+        display: true,
+    };
+    runtime.apply(indefinite).unwrap();
+    drop(runtime);
+
+    let mut restored = KeepAwake::default();
+    restored.restore(store.clone()).unwrap();
+    assert_eq!(restored.current_choice(SystemTime::now()), indefinite);
+    let active = restored.active.as_ref().unwrap();
+    assert_eq!(active._assertions.len(), 2);
+    assert!(
+        active
+            ._assertions
+            .iter()
+            .all(|assertion| exists(assertion.0))
+    );
+    assert_eq!(
+        restored.indicator_status(SystemTime::now()).unwrap(),
+        IndicatorStatus {
+            display: true,
+            remaining_minutes: None
+        }
+    );
+    restored.apply(timed).unwrap();
+    assert!(restored.expire(SystemTime::now() + std::time::Duration::from_secs(3601)));
+    assert!(store.objectForKey(session_key()).is_none());
+    store.removePersistentDomainForName(&domain);
+}
+
+#[test]
+fn keep_awake_ignores_invalid_and_expired_records_on_launch() {
+    let domain = test_domain("stale");
+    let store = test_store(&domain);
+    let expired = Session::new(
+        Choice::Start {
+            minutes: Some(30),
+            display: true,
+        },
+        SystemTime::UNIX_EPOCH,
+    )
+    .unwrap();
+    for value in [serde_json::to_string(&expired).unwrap(), "malformed".into()] {
+        // SAFETY: This string is written only to the test suite's preferences.
+        unsafe { store.setObject_forKey(Some(&NSString::from_str(&value)), session_key()) };
+        let mut runtime = KeepAwake::default();
+        runtime.restore(store.clone()).unwrap();
+        assert!(runtime.active.is_none());
+        assert!(store.objectForKey(session_key()).is_none());
+    }
+    store.removePersistentDomainForName(&domain);
+}
+
+#[test]
+fn keep_awake_restored_assertion_expires_without_polling() {
+    use std::time::{Duration, Instant};
+
+    let domain = test_domain("timeout");
+    let store = test_store(&domain);
+    let deadline = SystemTime::now() + Duration::from_secs(1);
+    let session = Session::Timed {
+        minutes: 30,
+        display: false,
+        deadline,
+    };
+    let json = NSString::from_str(&serde_json::to_string(&session).unwrap());
+    // SAFETY: Seed only this test's suite with the final second of a timed session.
+    unsafe { store.setObject_forKey(Some(&json), session_key()) };
+    let mut runtime = KeepAwake::default();
+    runtime.restore(store.clone()).unwrap();
+    let id = runtime.active.as_ref().unwrap()._assertions[0].0;
+    assert!(exists(id));
+    let start = Instant::now();
+    while exists(id) && start.elapsed() < Duration::from_secs(4) {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(
+        !exists(id),
+        "restoring must not restart a full 30-minute timer"
+    );
+    assert!(runtime.expire(deadline));
+    assert!(store.objectForKey(session_key()).is_none());
+    store.removePersistentDomainForName(&domain);
 }

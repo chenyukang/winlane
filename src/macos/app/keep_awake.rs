@@ -1,6 +1,29 @@
 use super::*;
 
 impl Delegate {
+    pub(super) fn restore_keep_awake(&self) {
+        use crate::macos::platform::logging::{self, Level};
+        let mut runtime = self.ivars().keep_awake.borrow_mut();
+        if let Err(error) = runtime.restore(NSUserDefaults::standardUserDefaults()) {
+            logging::record(Level::Warn, "keep-awake", "restore-failed", || {
+                error.clone()
+            });
+            self.ivars().keep_awake_error.replace(Some(error));
+        } else if let Some(status) = runtime.indicator_status(std::time::SystemTime::now()) {
+            logging::record(Level::Info, "keep-awake", "restored", || {
+                use objc2_service_management::{SMAppService, SMAppServiceStatus};
+                // SAFETY: Read the app's login status on the main thread without changing it.
+                let login = unsafe { SMAppService::mainAppService().status() };
+                format!(
+                    "display={} remaining_minutes={:?} launch_at_login={}",
+                    status.display,
+                    status.remaining_minutes,
+                    login == SMAppServiceStatus::Enabled
+                )
+            });
+        }
+    }
+
     pub(super) fn update_keep_awake_indicator(&self, force: bool) -> bool {
         let status = self
             .ivars()

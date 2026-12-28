@@ -45,6 +45,7 @@ define_class!(
                 }
             }
             self.restore_app_input_history();
+            self.restore_keep_awake();
             self.build_ui();
             self.configure_app_input_rules();
             self.update_time_indicator();
@@ -61,7 +62,8 @@ define_class!(
         #[unsafe(method(applicationWillTerminate:))]
         fn will_terminate(&self, _: &NSNotification) {
             self.ivars().auto_appclose.borrow().cancel();
-            let _ = self.ivars().keep_awake.borrow_mut().apply(winlane::features::keep_awake::Choice::Stop);
+            // Release this process's assertions without cancelling the next launch's session.
+            self.ivars().keep_awake.take();
             self.ivars().keep_awake_indicator.take();
             self.ivars().scroll_tap.take();
             self.ivars().catalog_watcher.take();
