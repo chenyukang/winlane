@@ -212,7 +212,7 @@ impl Shortcut {
             (self.control, Modifiers::CONTROL),
             (self.option, Modifiers::ALT),
             (self.shift, Modifiers::SHIFT),
-            (self.command, Modifiers::SUPER),
+            (self.command, Modifiers::META),
         ] {
             if enabled {
                 modifiers |= flag;
